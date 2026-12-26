@@ -18,13 +18,13 @@ TAGS = {"ayah": "#quran #quranverses #ayahoftheday #islamicreminders #allah #mus
 read = lambda f: json.loads((ROOT / f).read_text(encoding="utf-8"))
 
 
-def pick(queue, state, today, ref):
+def pick(queue, state, today, ref, second=False):
     if ref:
         found = [i for g in queue.values() for i in g if i["ref"] == ref]
         if not found:
             sys.exit(f"{ref} is not in content/queue.json")
         return found[0], None, 0
-    group = "friday" if today.weekday() == 4 and queue["friday"] else "daily"
+    group = "friday" if today.weekday() == 4 and queue["friday"] and not second else "daily"
     n = state.get(group, 0)
     items = queue[group]
     return items[n % len(items)], group, len(items) - 1 - n % len(items)
@@ -33,6 +33,7 @@ def pick(queue, state, today, ref):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--ref"), a.add_argument("--check", action="store_true")
+    a.add_argument("--second", action="store_true", help="second post of the day: skip the Friday list")
     a = a.parse_args()
     queue, cfg = read("content/queue.json"), read("config.json")
     state = read("state.json") if (ROOT / "state.json").exists() else {}
@@ -51,7 +52,7 @@ def main():
         sys.exit(1 if bad else 0)
 
     today = datetime.now(PKT)
-    item, group, left = pick(queue, state, today, a.ref)
+    item, group, left = pick(queue, state, today, a.ref, a.second)
     p = verify.check(item)                       # stops here if any source disagrees
     p["title"] = item.get("title", "")
     design.glyph_check(p)
@@ -72,7 +73,7 @@ def main():
     caption = f'{item["caption"]}\n\n📖 {p["label"]}\n\n{TAGS[item["type"]]}'
     (out / "caption.txt").write_text(caption + "\n", encoding="utf-8")
     note = ""
-    if group and left < 5:
+    if group and left < 8:
         note = f"\n> **{left} post(s) left** in the {group} list. After that it starts again from the first one. Add more in `content/queue.json`.\n"
     repo, branch = os.environ.get("GITHUB_REPOSITORY", "you/islamic-posts"), os.environ.get("GITHUB_REF_NAME", "main")
     img_url = f"https://github.com/{repo}/blob/{branch}/posts/{out.name}/post.png?raw=true"

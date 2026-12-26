@@ -1,7 +1,8 @@
 name: Daily post
 on:
   schedule:
-    - cron: "17 23 * * *"     # 04:17 in Pakistan, so the post is ready in the morning
+    - cron: "17 23 * * *"     # 04:17 in Pakistan: morning post (Friday list on Fridays)
+    - cron: "17 11 * * *"     # 16:17 in Pakistan: second post, always from the daily list
   workflow_dispatch:
     inputs:
       ref:
@@ -31,13 +32,15 @@ jobs:
       - name: Check sources and make the post
         env:
           REF: ${{ inputs.ref }}
-        run: python scripts/make.py ${REF:+--ref "$REF"}
+          SECOND: ${{ github.event.schedule == '17 11 * * *' && '--second' || '' }}
+        run: python scripts/make.py $SECOND ${REF:+--ref "$REF"}
       - name: Save it
         run: |
           git config user.name "post-bot"
           git config user.email "post-bot@users.noreply.github.com"
           git add posts state.json 2>/dev/null || git add posts
           git commit -m "Post: $(cat issue_title.txt)" || echo "nothing new"
+          git pull --rebase origin "$GITHUB_REF_NAME"
           git push
       - name: Send it to you
         env:

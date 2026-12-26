@@ -1,11 +1,11 @@
 # Islamic posts
 
-Makes one source-checked Instagram post a day (1080 x 1350, Arabic + Urdu + English) and sends it to you as a GitHub issue with the image, the caption and the source link. You look at it and post it yourself.
+Makes two source-checked Instagram posts a day (1080 x 1350, Arabic + Urdu + English) and sends it to you as a GitHub issue with the image, the caption and the source link. You look at it and post it yourself.
 
 ## Set up (once)
 1. Make a new GitHub repo and push these files to the `main` branch.
 2. Settings > Actions > General > Workflow permissions: choose **Read and write**.
-3. Actions > Daily post > **Run workflow** to try it. After that it runs every day at about 4:17 am Pakistan time.
+3. Actions > Daily post > **Run workflow** to try it. After that it runs every day at about 4:17 am and 4:17 pm Pakistan time.
 
 No API keys and no paid services. The book photo is the slow one, a few minutes a run. A public repo has free Actions minutes; a private one uses your monthly free minutes.
 
