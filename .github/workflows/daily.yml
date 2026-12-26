@@ -1,0 +1,50 @@
+name: Daily post
+on:
+  schedule:
+    - cron: "17 23 * * *"     # 04:17 in Pakistan, so the post is ready in the morning
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Optional: make one item now, e.g. 2:152 or bukhari:13 (leave empty for the next one)"
+        required: false
+permissions:
+  contents: write
+  issues: write
+concurrency: daily-post
+jobs:
+  make:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+          sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1
+      - name: Prove the checker still blocks wrong text
+        run: python scripts/test_verify.py
+      - name: Check sources and make the post
+        env:
+          REF: ${{ inputs.ref }}
+        run: python scripts/make.py ${REF:+--ref "$REF"}
+      - name: Save it
+        run: |
+          git config user.name "post-bot"
+          git config user.email "post-bot@users.noreply.github.com"
+          git add posts state.json 2>/dev/null || git add posts
+          git commit -m "Post: $(cat issue_title.txt)" || echo "nothing new"
+          git push
+      - name: Send it to you
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue create --title "$(cat issue_title.txt)" --body-file issue.md --assignee "${{ github.repository_owner }}"
+      - name: Tell you if something failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue create --title "Post was not made today" --body "A source check or a step failed, so nothing was made. Details - ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" --assignee "${{ github.repository_owner }}"
