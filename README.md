@@ -9,6 +9,13 @@ Makes one source-checked Instagram post a day (1080 x 1350, Arabic + Urdu + Engl
 
 No API keys and no paid services. The book photo is the slow one, a few minutes a run. A public repo has free Actions minutes; a private one uses your monthly free minutes.
 
+## Make a reel
+1. Put a video in the `videos` folder (under 100 MB; clouds, sea, rain and slow shots loop best).
+2. Actions > **Make a reel** > Run workflow. Give the file name, the ayahs (like `94:1-8`) and pick a reciter: Yasser Al-Dosari, Alafasy, Al-Minshawi, Abdul Basit or Al-Husary.
+3. You get an issue with the download link and the caption.
+
+The video plays forward and backward until the recitation ends. If a shot has people walking, put its number in "forward" (first shot = 1). Audio comes one file per ayah from Quran Foundation's host and is deleted after the render. Their terms ask for credit, so the caption includes it. Watch each reel once with sound before you post it.
+
 ## Change things
 - **Page name on the red posts:** `config.json`
 - **Add a post:** `content/queue.json`. Fridays use the `friday` list.

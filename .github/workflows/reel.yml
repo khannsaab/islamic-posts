@@ -1,0 +1,60 @@
+name: Make a reel
+on:
+  workflow_dispatch:
+    inputs:
+      video:
+        description: "File name in the videos folder, e.g. sky.mp4"
+        required: true
+      ref:
+        description: "Ayahs, e.g. 94:1-8"
+        required: true
+      reciter:
+        description: "Reciter"
+        type: choice
+        options: [yasser-al-dosari, alafasy, al-minshawi, abdul-basit, al-husary]
+      forward:
+        description: "Shots that must not play backwards, e.g. 2 (optional)"
+        required: false
+      text:
+        description: "First line of the caption (optional)"
+        required: false
+permissions:
+  contents: write
+  issues: write
+jobs:
+  reel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VIDEO: ${{ inputs.video }}
+      REF: ${{ inputs.ref }}
+      RECITER: ${{ inputs.reciter }}
+      FORWARD: ${{ inputs.forward }}
+      TEXT: ${{ inputs.text }}
+      TAG: reel-${{ github.run_number }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          pip install playwright fonttools brotli numpy opencv-python-headless
+          playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg
+      - name: Make the reel
+        run: python scripts/reel.py --video "videos/$VIDEO" --ref "$REF" --reciter "$RECITER" --forward "$FORWARD" --text "$TEXT" --out reel.mp4
+      - name: Send it to you
+        run: |
+          gh release create "$TAG" reel.mp4 --title "Reel $REF" --notes-file reel.txt
+          {
+            echo "### [Download the reel](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/reel.mp4)"
+            echo; echo "### Caption (copy this)"; echo '```'; cat reel.txt; echo '```'
+            echo "- [ ] I watched it once with sound"; echo "- [ ] Posted on Instagram"
+          } > issue.md
+          gh issue create --title "Reel ready: $REF" --body-file issue.md --assignee "$OWNER"
+      - name: Tell you if something failed
+        if: failure()
+        run: gh issue create --title "Reel was not made" --body "Details - https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --assignee "$OWNER"
