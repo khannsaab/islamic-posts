@@ -78,7 +78,7 @@ def _bg(inner):
 
 def worn(p, handle):
     return _bg(f'''<div style="position:absolute;left:40px;top:60px;width:1000px;height:680px;display:flex;align-items:center;justify-content:center;color:#2A211A;background:url({uri("worn-page.png", "image/png")}) 0 0/100% 100%">
-<p class="a fit" data-height="560" data-start="1.4" style="width:760px;font-size:calc(66px*var(--k));line-height:2.5">{arabic(p, "#7A1F22")}</p></div>
+<p class="a fit" data-height="525" data-start="1.4" style="width:760px;font-size:calc(66px*var(--k));line-height:2.5">{arabic(p, "#7A1F22")}</p></div>
 <div class="fit" data-max="{1262 if handle else 1290}" style="position:absolute;left:110px;right:110px;top:775px">
 <p class="u" style="font-size:calc(34px*var(--k));line-height:2.25">{sal(p["ur"])}</p>
 <p class="e" style="margin-top:22px;font-style:italic;font-size:calc(40px*var(--k));line-height:1.28">{sal(p["en"])}</p>

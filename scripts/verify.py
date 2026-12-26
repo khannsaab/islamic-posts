@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache"
 H1 = "https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/{}-{}.json"
 H2 = "https://raw.githubusercontent.com/AhmedBaset/hadith-json/main/db/by_book/the_9_books/{}.json"
-BOOKS = {"bukhari": "Sahih al-Bukhari", "muslim": "Sahih Muslim"}
+# Sahih Muslim is off: this dataset numbers it differently from Sunnah.com, so links would be wrong.
+BOOKS = {"bukhari": "Sahih al-Bukhari"}
 
 
 class SourceError(Exception):
@@ -73,13 +74,29 @@ def letters(t):
     return "".join(c for c in t if "\u0621" <= c <= "\u064a" and c != "\u0640")
 
 
+def from_source(part, full):
+    """Return the excerpt exactly as the source writes it, harakat included."""
+    want, have, pos = letters(part), "", []
+    for i, c in enumerate(full):
+        if letters(c):
+            have += letters(c)
+            pos.append(i)
+    if len(have) != len(pos):
+        raise SourceError("cannot line up the hadith text")
+    a = have.index(want)
+    b = pos[a + len(want) - 1] + 1
+    while b < len(full) and unicodedata.category(full[b]) == "Mn":
+        b += 1
+    return " ".join(re.sub("[\u200b-\u200f\".]", "", full[pos[a]:b]).split())
+
+
 def squash(t):
     return re.sub(r"\s+", " ", t.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')).strip()
 
 
 def tidy_en(t):
     """Typography only: curly quotes, closing marks, capital first letter. No word is changed."""
-    t = squash(t).rstrip(" .,:;").replace(",-", ",")
+    t = squash(t).rstrip(" .,:;").replace(",-", ",").replace(";-", ";")
     first = t.find('"')
     if first > 0 and not t[first - 1].isspace() and t[first - 1] != "(":
         t = '"' + t                                  # opening quote sits in the ayah before
@@ -111,7 +128,7 @@ def ayah(item):
             raise SourceError(f"the two Arabic sources differ at {k[0]}:{k[1]}")
     clean = lambda t: " ".join(t.replace("\u06de", "").replace("\u06e9", "").split())
     ar = [(clean(q["ar1"][k]), k[1]) for k in keys]
-    ur, en = "۔ ".join(tidy_ur(q["ur"][k]).rstrip("۔ ") for k in keys), ". ".join(squash(q["en"][k]) for k in keys)
+    ur, en = "۔ ".join(tidy_ur(q["ur"][k]).rstrip("۔ ") for k in keys).replace("؟۔", "؟"), ". ".join(squash(q["en"][k]) for k in keys)
     part = "words" in item
     if part:                                   # an excerpt: word positions, so it cannot be mistyped
         if len(keys) > 1:
@@ -142,10 +159,12 @@ def hadith(item):
         norm = letters if lang == "ara" else squash
         if not norm(text) or norm(text) not in norm(hit[0]):
             raise SourceError(f"{lang} wording is not in {book} {num}")
+        if lang == "ara":
+            ar = from_source(text, hit[0])
     second = [h["arabic"] for h in _remote(H2.format(book))["hadiths"] if letters(item["ar"]) in letters(h["arabic"])]
     if not second:
         raise SourceError(f"{book} {num} not confirmed by the second dataset")
-    return {"ar": [(item["ar"], None)], "ur": item["ur"], "en": tidy_en(item["en"]), "surah_ar": "",
+    return {"ar": [(ar, None)], "ur": item["ur"].replace("( ", "(").replace(" )", ")"), "en": tidy_en(item["en"]), "surah_ar": "",
             "label": f"{BOOKS[book]} {num}", "link": f"https://sunnah.com/{book}:{num}",
             "checked": [f"Arabic: found in {BOOKS[book]} {num}, and again in a second dataset",
                         "Urdu and English: match the published translation"]}

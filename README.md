@@ -21,12 +21,14 @@ The video plays forward and backward until the recitation ends. If a shot has pe
 - **Add a post:** `content/queue.json`. Fridays use the `friday` list.
   - Full ayah: `{"type":"ayah","ref":"2:152","style":"book","caption":"..."}`. Styles: `book`, `worn`, `red` (`red` also needs a `title`).
   - Part of an ayah: add `words` (first and last word position, counting from 0) and copy the matching `ur` and `en` parts from the translations. The checker cannot tell if the Arabic part and the translation part cover the same words, so read those yourself.
-  - Hadith: `ref` is `bukhari:13` or `muslim:...`, with `ar`, `ur`, `en` copied from the source.
+  - Hadith: `ref` is `bukhari:13`, with `ar`, `ur`, `en` copied from the source.
+- `topic` and `tags` (2 tags) build the caption. Every caption gets exactly 5 hashtags, the most Instagram allows.
 - **Check everything:** `python scripts/make.py --check`
 
 ## What the source check does
 - **Ayah:** letters and harakat must be the same in two Arabic datasets. Urdu is Fateh Muhammad Jalandhari, English is Abdullah Yusuf Ali.
 - **Hadith:** the Arabic must be under that number in one dataset and found again in a second. Urdu and English must match the published translation.
+- Only Sahih al-Bukhari for now. The dataset numbers Sahih Muslim differently from Sunnah.com, so it is switched off.
 - If anything differs, no image is made and you get an issue saying so.
 - It checks the wording. It does not check captions or explain meaning, so keep the last look human.
 

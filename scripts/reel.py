@@ -192,7 +192,7 @@ def main():
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out)
     label = f"{surah} {s}:{lo}" + (f"-{hi}" if hi > lo else "")
     credit = f"\n🎙️ {RECITERS[a.reciter][0]}, audio from Quran Foundation (Quran.com)" if a.reciter else ""
-    cap = (a.text.strip() or "Listen to the end, and save this for when you need it.") + f"\n\n📖 {label}{credit}\n\n#quran #quranrecitation #tilawat #islamicreels #allah #muslim #deen\n"
+    cap = (a.text.strip() or "Listen to the end, and save this for when you need it.") + f"\n\nQuran recitation of Surah {surah} with Urdu and English translation.\n\n📖 {label}{credit}\n\n#quran #quranrecitation #tilawat #islamicreminders #muslim\n"
     Path(a.out).with_suffix(".txt").write_text(cap, encoding="utf-8")
     work.cleanup()
     for x, (b, e) in zip(refs, times):

@@ -12,9 +12,19 @@ import design, verify
 
 ROOT = verify.ROOT
 PKT = timezone(timedelta(hours=5))
-TAGS = {"ayah": "#quran #quranverses #ayahoftheday #islamicreminders #allah #muslim #deen",
-        "hadith": "#hadith #sunnah #prophetmuhammad #islamicreminders #bukhari #muslim #deen",
-        "dua": "#dua #duaoftheday #quran #islamicreminders #allah #muslim #deen"}
+# Instagram allows at most 5 hashtags: 3 for the kind of post + 2 for its topic.
+TAGS = {"ayah": ["quran", "quranverses", "islamicreminders"], "hadith": ["hadith", "sunnah", "islamicreminders"],
+        "dua": ["dua", "duaoftheday", "islamicreminders"]}
+KIND = {"ayah": "Quran ayah about", "hadith": "Hadith about", "dua": "Dua from the Quran for"}
+
+
+def make_caption(item, p):
+    """Hook first, then the text people search for, then the source, then 5 hashtags."""
+    tags = list(dict.fromkeys(TAGS[item["type"]] + item.get("tags", []) + ["muslim", "deen"]))[:5]
+    about = f'{KIND[item["type"]]} {item["topic"]}, with Urdu and English translation.\n\n' if item.get("topic") else ""
+    return f'{item["caption"]}\n\n{about}📖 {p["label"]}\n\n' + " ".join("#" + t for t in tags)
+
+
 read = lambda f: json.loads((ROOT / f).read_text(encoding="utf-8"))
 
 
@@ -70,7 +80,7 @@ def main():
     else:
         design.card(p, item["style"], img, cfg.get("page_name", ""))
 
-    caption = f'{item["caption"]}\n\n📖 {p["label"]}\n\n{TAGS[item["type"]]}'
+    caption = make_caption(item, p)
     (out / "caption.txt").write_text(caption + "\n", encoding="utf-8")
     note = ""
     if group and left < 8:
@@ -84,6 +94,11 @@ def main():
 ### Caption (copy this)
 ```
 {caption}
+```
+
+### Alt text (Advanced settings, helps blind people)
+```
+{p["en"]} {p["label"]}, in Arabic, Urdu and English.
 ```
 
 ### Source check
