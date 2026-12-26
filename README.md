@@ -16,6 +16,10 @@ No API keys and no paid services. The book photo is the slow one, a few minutes 
 
 The video plays forward and backward until the recitation ends. If a shot has people walking, put its number in "forward" (first shot = 1). Audio comes one file per ayah from Quran Foundation's host and is deleted after the render. Their terms ask for credit, so the caption includes it. Watch each reel once with sound before you post it.
 
+## It does not run out
+`content/queue.json` holds the hand-written posts. When they are finished, the workflow picks from `content/auto.json` by itself: about 720 ayahs chosen for standing on their own, sorted by topic, with the caption written from that topic's lines. Every ayah there goes through the same source check, and none comes back until the whole pool is used. Every 10th post is a hadith.
+`python scripts/test_year.py` plays the next 365 days and shows what would repeat.
+
 ## Change things
 - **Page name on the red posts:** `config.json`
 - **Add a post:** `content/queue.json`. Fridays use the `friday` list.

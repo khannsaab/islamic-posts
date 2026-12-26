@@ -94,6 +94,17 @@ def squash(t):
     return re.sub(r"\s+", " ", t.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')).strip()
 
 
+_ASKS = re.compile(r"^(?:and |but )?(?:which of|then which of|why |then why |do (?:they|ye)\b|did (?:ye|he|we)\b|are ye|is not|have we not|"
+                   r"has he not|who is he |does man|how then|will ye|then will ye|can ye|what is the life|is there |and who despairs)", re.I)
+
+
+def ask(t):
+    """The English dataset drops the last question mark. Put it back when the last clause is a question."""
+    t = squash(t).rstrip(" .,:;-")
+    last = re.split(r"(?<=[.!?:])\s+", t)[-1].lstrip("\"“(")
+    return t + "?" if t and t[-1] not in "?!\"" and _ASKS.match(last) else t
+
+
 def tidy_en(t):
     """Typography only: curly quotes, closing marks, capital first letter. No word is changed."""
     t = squash(t).rstrip(" .,:;").replace(",-", ",").replace(";-", ";")
@@ -128,7 +139,7 @@ def ayah(item):
             raise SourceError(f"the two Arabic sources differ at {k[0]}:{k[1]}")
     clean = lambda t: " ".join(t.replace("\u06de", "").replace("\u06e9", "").split())
     ar = [(clean(q["ar1"][k]), k[1]) for k in keys]
-    ur, en = "۔ ".join(tidy_ur(q["ur"][k]).rstrip("۔ ") for k in keys).replace("؟۔", "؟"), ". ".join(squash(q["en"][k]) for k in keys)
+    ur, en = "۔ ".join(tidy_ur(q["ur"][k]).rstrip("۔ ") for k in keys).replace("؟۔", "؟"), ". ".join(ask(q["en"][k]) for k in keys).replace("?. ", "? ")
     part = "words" in item
     if part:                                   # an excerpt: word positions, so it cannot be mistyped
         if len(keys) > 1:

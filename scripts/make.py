@@ -37,7 +37,37 @@ def pick(queue, state, today, ref, second=False):
     group = "friday" if today.weekday() == 4 and queue["friday"] and not second else "daily"
     n = state.get(group, 0)
     items = queue[group]
+    if group == "friday" and n >= len(items):    # Friday list used once: a new ayah with a Jummah greeting
+        item, _, left = pick(queue, state, today, None, True)
+        return item | {"caption": "Jummah Mubarak. " + item["caption"], "tags": ["jummah"] + item.get("tags", [])}, "daily", left
+    if group == "daily" and n >= len(items):
+        return auto(n - len(items), queue), group, 99
     return items[n % len(items)], group, len(items) - 1 - n % len(items)
+
+
+def auto(n, queue):
+    """Post number n after the hand-written list is finished: chosen and written by the workflow itself.
+
+    Every 10th post is a hadith (or, when those are used, a dua or hadith from the queue). The rest go through all topics in turn, and
+    no ayah comes back until the whole pool in content/auto.json has been used.
+    """
+    a = read("content/auto.json")
+    if n % 10 == 9:
+        rest = a["hadith"] + [i for i in queue["daily"] if i["type"] != "ayah"]
+        item = dict(rest[n // 10 % len(rest)])
+        first = item["caption"].split("\n\n")[0]                # same first line, another ending each time
+        return item | {"caption": first + "\n\n" + a["endings"][n // 10 % len(a["endings"])]}
+    k = n - n // 10
+    # spread every topic evenly over the whole pool
+    order = sorted((((d + .5) / len(t["refs"]), name, r, d) for name, t in a["topics"].items() for d, r in enumerate(t["refs"])))
+    order = [(name, r, d) for _, name, r, d in order]
+    lap, (name, ref, d) = k // len(order), order[k % len(order)]
+    t = a["topics"][name]
+    text = t["hooks"][(d + lap) % len(t["hooks"])] + "\n\n" + a["endings"][(k + lap) % len(a["endings"])]
+    item = {"type": "ayah", "ref": ref, "style": ("book", "worn")[k % 2], "topic": t["topic"], "tags": t["tags"], "caption": text}
+    if name == "dua":
+        item |= {"type": "dua", "style": "red", "title": "A dua from the Quran", "topic": "every day"}
+    return item
 
 
 def main():
@@ -50,7 +80,8 @@ def main():
 
     if a.check:
         bad = 0
-        for item in (i for g in queue.values() for i in g):
+        pool = [{"type": "ayah", "ref": r} for t in read("content/auto.json")["topics"].values() for r in t["refs"]]
+        for item in [i for g in queue.values() for i in g] + read("content/auto.json")["hadith"] + pool:
             try:
                 p = verify.check(item)
                 p["title"] = item.get("title", "")
@@ -78,13 +109,17 @@ def main():
             subprocess.run([sys.executable, str(ROOT / "scripts/book.py"), f"{t}/page.png", str(img), str(shot)], check=True)
         state["shot"] = shot + 1
     else:
-        design.card(p, item["style"], img, cfg.get("page_name", ""))
+        try:
+            design.card(p, item["style"], img, cfg.get("page_name", ""))
+        except ValueError:                       # too long for the old page: the plain red one has more room
+            p["title"] = p["title"] or "From the Quran"
+            design.card(p, "red", img, cfg.get("page_name", ""))
 
     caption = make_caption(item, p)
     (out / "caption.txt").write_text(caption + "\n", encoding="utf-8")
     note = ""
-    if group and left < 8:
-        note = f"\n> **{left} post(s) left** in the {group} list. After that it starts again from the first one. Add more in `content/queue.json`.\n"
+    if group == "daily" and left < 8:
+        note = f"\n> {left} hand-written post(s) left. After that I choose the ayahs and write the captions by myself.\n"
     repo, branch = os.environ.get("GITHUB_REPOSITORY", "you/islamic-posts"), os.environ.get("GITHUB_REF_NAME", "main")
     img_url = f"https://github.com/{repo}/blob/{branch}/posts/{out.name}/post.png?raw=true"
     issue = f"""![post]({img_url})
