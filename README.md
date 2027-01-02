@@ -29,6 +29,8 @@ The video plays forward and backward until the recitation ends. If a shot has pe
 - `topic` and `tags` (2 tags) build the caption. Every caption gets exactly 5 hashtags, the most Instagram allows.
 - **Check everything:** `python scripts/make.py --check`
 
+**Long ayahs** (like 2:284) are shown in parts that change with the recitation. The cuts are saved in `data/long_ayahs.json`; `python scripts/test_long.py` proves that no word is lost. The best-known ones were checked by hand, the rest were cut by matching the words of the three languages, so watch those once.
+
 ## What the source check does
 - **Ayah:** letters and harakat must be the same in two Arabic datasets. Urdu is Fateh Muhammad Jalandhari, English is Abdullah Yusuf Ali.
 - **Hadith:** the Arabic must be under that number in one dataset and found again in a second. Urdu and English must match the published translation.
@@ -38,3 +40,5 @@ The video plays forward and backward until the recitation ends. If a shot has pe
 
 ## Sources
 quran-json, fawazahmed0/quran-api, fawazahmed0/hadith-api, AhmedBaset/hadith-json. Fonts: Amiri Quran, Noto Nastaliq Urdu, EB Garamond (all SIL Open Font License).
+- Word timings of four reciters: quran-align by Colin Fair, CC BY 4.0 (https://github.com/cpfair/quran-align), changed: only the times where long ayahs are cut are kept.
+- A few joined or doubled lines in the published translation files are corrected in `scripts/verify.py` (see `CUT`).

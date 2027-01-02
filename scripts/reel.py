@@ -5,7 +5,7 @@ python scripts/reel.py --video videos/sky.mp4 --ref 94:1-8 --reciter yasser-al-d
 --audio   : use your own audio file instead of --reciter (ayah times are then found from the pauses)
 Bismillah is added by itself when the reel starts at ayah 1.
 """
-import argparse, html, os, re, subprocess, tempfile, urllib.error, urllib.request
+import argparse, html, json, os, re, subprocess, tempfile, urllib.error, urllib.request
 from pathlib import Path
 import cv2, numpy as np
 from playwright.sync_api import sync_playwright
@@ -73,6 +73,55 @@ def recite(reciter, refs, folder):
     return f"{folder}/all.wav", times
 
 
+def pauses(audio):
+    log = sh("ffmpeg", "-i", audio, "-af", "highpass=f=90,silencedetect=n=-32dB:d=0.18", "-f", "null", "-")
+    st, en = ([float(x) for x in re.findall(rf"silence_{w}: (-?[\d.]+)", log)] for w in ("start", "end"))
+    return list(zip(st, en + [length(audio)] * (len(st) - len(en))))
+
+
+def parts(p, ref):
+    """A long ayah is shown in parts. Cuts are word positions, so no word can be lost or changed."""
+    d = json.loads((verify.ROOT / "data/long_ayahs.json").read_text(encoding="utf-8")).get(ref)
+    if not d:
+        return [p], None
+    text, n = p["ar"][0]
+    words = [text.split(), p["ur"].split(), p["en"].split()]
+    cuts = [[0, 0, 0]] + d["c"] + [[len(w) for w in words]]
+    out = []
+    for a, b in zip(cuts, cuts[1:]):
+        ar, ur, en = (" ".join(w[a[i]:b[i]]) for i, w in enumerate(words))
+        if not (ar and ur and en):
+            raise SystemExit(f"{ref}: the saved cuts do not match the text")
+        out.append(p | {"ar": [(ar, n if b is cuts[-1] else None)], "ur": ur, "en": en})
+    for i, key in enumerate(("ur", "en")):
+        if " ".join(x[key] for x in out).split() != words[i + 1]:
+            raise SystemExit(f"{ref}: the saved cuts do not match the text")
+    return out, d
+
+
+def part_times(d, reciter, wav, start, end):
+    """When each part of a long ayah begins, in seconds from the start of the reel."""
+    dur = end - start
+    known = d["t"].get(reciter)
+    if known and known[-1] / 1000 - .4 <= dur <= known[-1] / 1000 + 6:          # word timings of this recording
+        at = [x / 1000 for x in known[:-1]]
+    else:                                     # usual rhythm of this ayah, moved to the reciter's nearest pause
+        gaps = pauses(wav)
+        gaps = [(a - start, b - start) for a, b in gaps] if reciter is None else gaps
+        first = max([b for a, b in gaps if a <= .1 and b < dur / 3] or [0])
+        last = min([a for a, b in gaps if b >= dur - .1 and a > dur / 2] or [dur])
+        inner, at = [(a, b) for a, b in gaps if a > first + .5 and b < last - .5], []
+        for k, f in enumerate(d["f"]):
+            p, q = (at[-1] + .12 if at else first), ([0] + d["f"])[k]
+            x = (first + f * (last - first) + p + (f - q) / (1 - q) * (last - p)) / 2      # from the start, and from the last pause
+            lo = at[-1] + 1 if at else first + .8
+            room = max(1.5, min(5, .5 * (last - first) * min(f - ([0] + d["f"])[k], (d["f"] + [1])[k + 1] - f)))
+            near = [(a, b) for a, b in inner if b > lo and abs(b - x) < room]
+            at.append(max(lo, min(near, key=lambda g: abs(g[1] - x) - 1.5 * min(g[1] - g[0], 1.2))[1] - .12 if near else x))
+    at = [start + x for x in at]
+    return list(zip([start] + at, at + [end]))
+
+
 def shots(video):           # source is read as it is; phone clips at 30 fps play at normal speed
     c, prev, cuts, i = cv2.VideoCapture(str(video)), None, [0], 0
     while True:
@@ -101,8 +150,7 @@ def subtitle(items, folder):
 <p class="e" style="margin-top:22px;font-size:30px;color:#EBCB93">{html.escape(p["label"])}</p></div></div></body>''')
             pg.evaluate("document.fonts.ready.then(()=>1)")
             pg.wait_for_timeout(250)
-            if pg.evaluate(design.FIT) < .62:
-                raise SystemExit(f"{p['label']} is too long to read on a reel; choose shorter ayahs")
+            pg.evaluate(design.FIT)           # long ayahs arrive here already cut into parts
             pg.screenshot(path=f"{folder}/s{i}.png", omit_background=True)
         b.close()
 
@@ -141,6 +189,13 @@ def main():
         a.audio, times = recite(a.reciter, refs, work.name)
     else:
         times, clear = timings(a.audio, len(items))
+    shown, when = [], []
+    for k, (p, ref, (b, e)) in enumerate(zip(items, refs, times)):
+        ps, d = parts(p, ref)
+        shown += ps
+        when += part_times(d, a.reciter, f"{work.name}/a{k}.wav" if a.reciter else a.audio, b, e) if d else [(b, e)]
+    items, names = shown, [p["label"] for p in shown]
+    times = when
     end = length(a.audio) + 1.2
     keep = {int(x) - 1 for x in a.forward.split(",") if x}
     sh_ = shots(a.video)
@@ -173,30 +228,45 @@ def main():
         for i, rev, n in seq:
             x, z = sh_[i]
             order += (list(range(z - 1, x - 1, -1)) if rev else list(range(x, z)))[:n]
-        with open(f"{t}/base.mjpg", "wb") as w:
-            for o in order:
-                w.write(frames[o])
-        del frames
         f = ["[0:v]scale=1080:1920:in_range=full:out_range=tv,setsar=1[v0]"]
         f.append("[v0][2:v]overlay=0:0[w0]")
+        show = []
         for k, (b, e) in enumerate(times):
             on = max(0.15, b - .12)
             off = times[k + 1][0] - .16 if k + 1 < len(times) else end - .45
-            f.append(f"[{k+3}:v]format=rgba,fade=in:st={on:.2f}:d=0.28:alpha=1,fade=out:st={off-.28:.2f}:d=0.28:alpha=1[t{k}]")
-            f.append(f"[w{k}][t{k}]overlay=0:0:enable='between(t,{on:.2f},{off:.2f})'[w{k+1}]")
+            show.append(off - on)
+            f.append(f"[{k+3}:v]format=rgba,fade=in:st=0:d=0.28:alpha=1,fade=out:st={off-on-.28:.2f}:d=0.28:alpha=1,setpts=PTS+{on:.3f}/TB[t{k}]")
+            f.append(f"[w{k}][t{k}]overlay=0:0:eof_action=pass:enable='between(t,{on:.2f},{off:.2f})'[w{k+1}]")
         f.append(f"[w{len(times)}]fade=out:st={end-.5:.2f}:d=0.5,format=yuv420p[v]")
         f.append(f"[1:a]highpass=f=70,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,apad=whole_dur={end:.2f},afade=out:st={end-1:.2f}:d=1,aformat=channel_layouts=stereo[a]")
-        imgs = sum([["-loop", "1", "-framerate", FPS, "-t", f"{end:.2f}", "-i", f"{t}/s{k}.png"] for k in range(len(items))], [])
-        sh("ffmpeg", "-y", "-f", "mjpeg", "-framerate", FPS, "-i", f"{t}/base.mjpg", "-i", a.audio, "-loop", "1", "-framerate", FPS, "-t", f"{end:.2f}", "-i", f"{t}/shade.png", *imgs,
-           "-filter_complex", ";".join(f), "-map", "[v]", "-map", "[a]", "-t", f"{end:.2f}", "-c:v", "libx264", "-preset", "medium", "-crf", "21",
-           "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out)
+        imgs = sum([["-loop", "1", "-framerate", FPS, "-t", f"{show[k]:.2f}", "-i", f"{t}/s{k}.png"] for k in range(len(items))], [])
+        cmd = ["ffmpeg", "-y", "-f", "mjpeg", "-framerate", FPS, "-i", "-", "-i", a.audio, "-loop", "1", "-framerate", FPS, "-t", f"{end:.2f}", "-i", f"{t}/shade.png", *imgs,
+               "-filter_complex", ";".join(f), "-map", "[v]", "-map", "[a]", "-t", f"{end:.2f}", "-c:v", "libx264", "-preset", "medium", "-crf", "21",
+               "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out]
+        with open(f"{t}/log", "w+") as log:   # frames go straight to ffmpeg, so a long reel does not fill the disk
+            pr = subprocess.Popen([str(x) for x in cmd], stdin=subprocess.PIPE, stderr=log)
+            try:
+                for o in order:
+                    pr.stdin.write(frames[o])
+                pr.stdin.close()
+            except BrokenPipeError:
+                pass
+            if pr.wait():
+                log.seek(0)
+                raise SystemExit("\n".join(l[:300] for l in log.read().splitlines()[-25:]))
+        del frames
     label = f"{surah} {s}:{lo}" + (f"-{hi}" if hi > lo else "")
     credit = f"\n🎙️ {RECITERS[a.reciter][0]}, audio from Quran Foundation (Quran.com)" if a.reciter else ""
     cap = (a.text.strip() or "Listen to the end, and save this for when you need it.") + f"\n\nQuran recitation of Surah {surah} with Urdu and English translation.\n\n📖 {label}{credit}\n\n#quran #quranrecitation #tilawat #islamicreminders #muslim\n"
     Path(a.out).with_suffix(".txt").write_text(cap, encoding="utf-8")
+    cut = sorted({p["label"].split(" · ")[0] for p in items if sum(x["label"] == p["label"] for x in items) > 1})
+    note = f"> {', '.join(cut)}: long, so shown in parts. Watch once to see that the words change with the recitation.\n" if cut else ""
+    if end > 180:
+        note += f"> This reel is {end / 60:.1f} minutes. Instagram shows reels over 3 minutes mostly to your own followers.\n"
+    Path(a.out).with_suffix(".note").write_text(note, encoding="utf-8")
     work.cleanup()
-    for x, (b, e) in zip(refs, times):
-        print(f"{x:7} {b:6.2f} - {e:6.2f}")
+    for x, (b, e) in zip(names, times):
+        print(f"{b:6.2f} - {e:6.2f}  {x}")
     print("shots:", [(i + 1, "reverse" if r else "forward", n) for i, r, n in seq], "" if clear else "\nCHECK THE TIMING: pauses were not clear")
 
 

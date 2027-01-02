@@ -45,16 +45,22 @@ jobs:
           playwright install --with-deps chromium
           sudo apt-get install -y ffmpeg
       - name: Make the reel
-        run: python scripts/reel.py --video "videos/$VIDEO" --ref "$REF" --reciter "$RECITER" --forward "$FORWARD" --text "$TEXT" --out reel.mp4
+        shell: bash            # stops on an error, also through "tee"
+        run: python scripts/reel.py --video "videos/$VIDEO" --ref "$REF" --reciter "$RECITER" --forward "$FORWARD" --text "$TEXT" --out reel.mp4 2>&1 | tee reel.log
       - name: Send it to you
         run: |
           gh release create "$TAG" reel.mp4 --title "Reel $REF" --notes-file reel.txt
           {
             echo "### [Download the reel](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/reel.mp4)"
-            echo; echo "### Caption (copy this)"; echo '```'; cat reel.txt; echo '```'
+            echo; cat reel.note; echo; echo "### Caption (copy this)"; echo '```'; cat reel.txt; echo '```'
             echo "- [ ] I watched it once with sound"; echo "- [ ] Posted on Instagram"
           } > issue.md
           gh issue create --title "Reel ready: $REF" --body-file issue.md --assignee "$OWNER"
       - name: Tell you if something failed
         if: failure()
-        run: gh issue create --title "Reel was not made" --body "Details - https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --assignee "$OWNER"
+        run: |
+          {
+            echo "Ayahs: $REF"; echo; echo '```'; tail -n 8 reel.log 2>/dev/null || echo "stopped before the reel was started"; echo '```'
+            echo "Details - https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > failed.md
+          gh issue create --title "Reel was not made" --body-file failed.md --assignee "$OWNER"

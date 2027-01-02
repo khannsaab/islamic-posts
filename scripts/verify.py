@@ -26,17 +26,39 @@ def _load(name):
     return json.loads((ROOT / "data" / name).read_text(encoding="utf-8"))
 
 
+# Faults found in the published translation files. Every fix only removes text that belongs to another
+# ayah or was written twice (or puts back a lost letter name); no wording is changed.
+CUT = [("en", (2, 282), " If ye are on a journey", "after"),            # 2:283 was joined to 2:282
+       ("en", (14, 24), ",- of its Lord. So Allah", "after"),          # end of 14:25 was joined
+       ("ur", (11, 108), "اور جو نیک بخت ہوں گے وہ", "before"),         # 11:107 was joined
+       ("ur", (9, 111), " بھی ہیں۔ یہ تورات", "twice")]
+LOST_A = [(2, 1), (3, 1), (10, 1), (11, 1), (12, 1), (13, 1), (14, 1), (15, 1), (29, 1), (30, 1), (31, 1), (32, 1)]
+
+
+def repair(q):
+    for lang, k, mark, how in CUT:
+        t = q[lang][k]
+        if mark not in t:
+            raise SourceError(f"the {lang} text of {k[0]}:{k[1]} is not what was checked")
+        i = t.index(mark)
+        q[lang][k] = {"after": t[:i], "before": t[i:], "twice": t[:i] + t[i:].replace(" بھی ہیں۔", "۔", 1)}[how]
+    for k in LOST_A:
+        if q["en"][k].startswith("L. "):
+            q["en"][k] = "A. " + q["en"][k]
+    return q
+
+
 @lru_cache
 def quran():
     s1 = _load("quran_source1.json")
     by = lambda f: {(x["chapter"], x["verse"]): x["text"] for x in _load(f)["quran"]}
-    return {
+    return repair({
         "ar1": {(s["id"], v["id"]): v["text"] for s in s1 for v in s["verses"]},
         "ar2": by("quran_source2.json"),
         "ur": by("urdu_jalandhari.json"),
         "en": by("english_yusufali.json"),
         "names": {s["id"]: (s["name"], s["transliteration"]) for s in s1},
-    }
+    })
 
 
 @lru_cache
@@ -122,6 +144,7 @@ def tidy_en(t):
 def tidy_ur(t):
     # Only a bracket that opens the text, and the added "(اور)", are left out. Others stay as printed.
     t = re.sub(r"^\s*\([^)]*\)\s*", "", squash(t))
+    t = t.replace("ہ\u0674", "\u06c2").replace("\u0674", "\u0654")       # same letter, in the form the font can draw
     return re.sub(r"\(اور\)\s*", "", t).strip()
 
 
